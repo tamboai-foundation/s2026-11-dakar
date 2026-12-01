@@ -35,3 +35,5 @@ export function createNote(title: string, content: string): boolean {
   core.ngomaCreateNote(title, content)
   return true
 }
+
+export function getCore(): any | null { return core }

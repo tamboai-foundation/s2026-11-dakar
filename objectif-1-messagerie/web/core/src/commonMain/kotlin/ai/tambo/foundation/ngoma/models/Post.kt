@@ -13,6 +13,7 @@ class Post : TModel<Post>() {
     var mediaType = TextField().default("")
     var time = TextField().default("0")
     var edited = IntField().default(0)
+    var deleted = IntField().default(0)
     var likesJson = TextField().default("[]")
 
     @TMignore var authorId_ by authorId
@@ -21,6 +22,7 @@ class Post : TModel<Post>() {
     @TMignore var mediaType_ by mediaType
     @TMignore var time_ by time
     @TMignore var edited_ by edited
+    @TMignore var deleted_ by deleted
     @TMignore var likesJson_ by likesJson
 
     companion object {
