@@ -4,8 +4,9 @@ package ai.tambo.foundation.ngoma
 
 import ai.tambo.foundation.ngoma.generated.registerAllTModels
 import ai.tambo.foundation.ngoma.models.*
-import ai.tambo.tmodeler.ms.ext.filter
-import ai.tambo.tmodeler.ms.ext.lazy
+import ai.tambo.tmodeler.ms.ext.all
+import ai.tambo.tmodeler.ms.ext.save
+import ai.tambo.tmodeler.scheduler.TGate
 import ai.tambo.tmodeler.tmodelerInit
 import kotlin.js.ExperimentalJsExport
 import kotlin.js.JsExport
@@ -54,6 +55,7 @@ object NGomaCore {
 
     // --- GROUPE 1 : UTILISATEURS ---
     fun registerUser(name: String, identifier: String, password: String, joinedAt: String): String {
+<<<<<<< HEAD
         val cleanId = identifier.trim()
         val cleanName = name.trim()
         if (cleanId.isEmpty() || password.isEmpty()) {
@@ -112,18 +114,64 @@ object NGomaCore {
         user.bio_ = bio
         user.isave()
         return true
+=======
+        var json = ""
+        TGate.data {
+            val u = User()
+            u.name_ = name
+            u.identifier_ = identifier
+            u.password_ = password
+            u.joinedAt_ = joinedAt
+            User.tms.save(u)
+            json = """{"id":${u.id_},"name":"${esc(u.name_)}","bio":"${esc(u.bio_)}","joinedAt":${u.joinedAt_}}"""
+        }
+        return json
+    }
+
+    fun getAllUsersJson(): String {
+        var json = "[]"
+        TGate.data {
+            val list = User.tms.all().filter { it.deleted_ == 0L }
+            json = list.joinToString(prefix = "[", postfix = "]") { u ->
+                """{"id":${u.id_},"name":"${esc(u.name_)}","identifier":"${esc(u.identifier_)}","password":"${esc(u.password_)}","bio":"${esc(u.bio_)}","joinedAt":${u.joinedAt_}}"""
+            }
+        }
+        return json
+    }
+
+    fun updateUserProfile(userId: Double, name: String, bio: String): Boolean {
+        var ok = false
+        TGate.data {
+            val targetId = userId.toLong()
+            val user = User.tms.all().find { it.id_ == targetId && it.deleted_ == 0L }
+            if (user != null) {
+                if (name.isNotEmpty()) user.name_ = name
+                user.bio_ = bio
+                User.tms.save(user)
+                ok = true
+            }
+        }
+        return ok
+>>>>>>> origin/develop
     }
 
     fun deleteUser(userId: Double): Boolean {
-        val targetId = userId.toLong()
-        val user = User.tms.with(User()).lazy().filter().coreBuild().find { it.id_ == targetId } ?: return false
-        user.deleted_ = 1L
-        user.isave()
-        return true
+        var ok = false
+        TGate.data {
+            val targetId = userId.toLong()
+            val user = User.tms.all().find { it.id_ == targetId }
+            if (user != null) {
+                user.deleted_ = 1L
+                User.tms.save(user)
+                ok = true
+            }
+        }
+        return ok
     }
 
     // --- GROUPE 2 : MESSAGERIE ---
     fun createConversation(title: String): Double {
+<<<<<<< HEAD
         val c = Conversation()
         c.title_ = title.trim()
         c.isave()
@@ -133,10 +181,31 @@ object NGomaCore {
     fun getAllConversationsJson(): String {
         return allConversations().joinToString(prefix = "[", postfix = "]") { c ->
             """{"id":${c.id_},"title":"${esc(c.title_)}","unread":${c.unread_},"pinned":${c.pinned_ == 1L},"muted":${c.muted_ == 1L},"archived":${c.archived_ == 1L}}"""
+=======
+        var id = 0.0
+        TGate.data {
+            val c = Conversation()
+            c.title_ = title
+            Conversation.tms.save(c)
+            id = c.id_.toDouble()
         }
+        return id
+    }
+
+    fun getAllConversationsJson(): String {
+        var json = "[]"
+        TGate.data {
+            val list = Conversation.tms.all()
+            json = list.joinToString(prefix = "[", postfix = "]") { c ->
+                """{"id":${c.id_},"title":"${esc(c.title_)}","unread":${c.unread_},"pinned":${c.pinned_ == 1L},"muted":${c.muted_ == 1L},"archived":${c.archived_ == 1L}}"""
+            }
+>>>>>>> origin/develop
+        }
+        return json
     }
 
     fun updateConversationFlags(convId: Double, unread: Double, pinned: Double, muted: Double, archived: Double): Boolean {
+<<<<<<< HEAD
         val targetId = convId.toLong()
         val c = allConversations().find { it.id_ == targetId } ?: return false
         c.unread_ = unread.toLong()
@@ -157,6 +226,38 @@ object NGomaCore {
         m.attachment_ = attachment
         m.isave()
         return m.id_.toDouble()
+=======
+        var ok = false
+        TGate.data {
+            val targetId = convId.toLong()
+            val c = Conversation.tms.all().find { it.id_ == targetId }
+            if (c != null) {
+                c.unread_ = unread.toLong()
+                c.pinned_ = pinned.toLong()
+                c.muted_ = muted.toLong()
+                c.archived_ = archived.toLong()
+                Conversation.tms.save(c)
+                ok = true
+            }
+        }
+        return ok
+    }
+
+    fun sendMessage(convId: Double, authorId: Double, text: String, time: String, replyToId: Double, attachment: String): Double {
+        var id = 0.0
+        TGate.data {
+            val m = Message()
+            m.conversationId_ = convId.toLong()
+            m.authorId_ = authorId.toLong()
+            m.text_ = text
+            m.time_ = time
+            m.replyToId_ = replyToId.toLong()
+            m.attachment_ = attachment
+            Message.tms.save(m)
+            id = m.id_.toDouble()
+        }
+        return id
+>>>>>>> origin/develop
     }
 
     private fun formatMessageJson(m: Message): String {
@@ -165,6 +266,7 @@ object NGomaCore {
     }
 
     fun getAllMessagesJson(): String {
+<<<<<<< HEAD
         return allMessages().joinToString(prefix = "[", postfix = "]") { formatMessageJson(it) }
     }
 
@@ -199,10 +301,65 @@ object NGomaCore {
         m.reactionsJson_ = safeJson(reactionsJson, "{}")
         m.isave()
         return true
+=======
+        var json = "[]"
+        TGate.data {
+            val list = Message.tms.all()
+            json = list.joinToString(prefix = "[", postfix = "]") { m ->
+                """{"id":${m.id_},"conversationId":${m.conversationId_},"authorId":${m.authorId_},"text":"${esc(m.text_)}","time":${m.time_},"replyToId":${m.replyToId_},"edited":${m.edited_ == 1L},"deleted":${m.deleted_ == 1L},"attachment":"${esc(m.attachment_)}","reactions":${m.reactionsJson_}}"""
+            }
+        }
+        return json
+    }
+
+    fun editMessage(messageId: Double, newText: String): Boolean {
+        var ok = false
+        TGate.data {
+            val targetId = messageId.toLong()
+            val m = Message.tms.all().find { it.id_ == targetId }
+            if (m != null) {
+                m.text_ = newText
+                m.edited_ = 1L
+                Message.tms.save(m)
+                ok = true
+            }
+        }
+        return ok
+    }
+
+    fun deleteMessage(messageId: Double): Boolean {
+        var ok = false
+        TGate.data {
+            val targetId = messageId.toLong()
+            val m = Message.tms.all().find { it.id_ == targetId }
+            if (m != null) {
+                m.deleted_ = 1L
+                m.text_ = ""
+                Message.tms.save(m)
+                ok = true
+            }
+        }
+        return ok
+    }
+
+    fun updateMessageReactions(messageId: Double, reactionsJson: String): Boolean {
+        var ok = false
+        TGate.data {
+            val targetId = messageId.toLong()
+            val m = Message.tms.all().find { it.id_ == targetId }
+            if (m != null) {
+                m.reactionsJson_ = reactionsJson
+                Message.tms.save(m)
+                ok = true
+            }
+        }
+        return ok
+>>>>>>> origin/develop
     }
 
     // --- GROUPE 3 : PUBLICATIONS & COMMENTAIRES ---
     fun createPost(authorId: Double, caption: String, mediaUrl: String, mediaType: String, time: String): Double {
+<<<<<<< HEAD
         val p = Post()
         p.authorId_ = authorId.toLong()
         p.caption_ = caption
@@ -211,6 +368,20 @@ object NGomaCore {
         p.time_ = if (time.isBlank()) "0" else time
         p.isave()
         return p.id_.toDouble()
+=======
+        var id = 0.0
+        TGate.data {
+            val p = Post()
+            p.authorId_ = authorId.toLong()
+            p.caption_ = caption
+            p.mediaUrl_ = mediaUrl
+            p.mediaType_ = mediaType
+            p.time_ = time
+            Post.tms.save(p)
+            id = p.id_.toDouble()
+        }
+        return id
+>>>>>>> origin/develop
     }
 
     private fun formatPostJson(p: Post): String {
@@ -219,6 +390,7 @@ object NGomaCore {
     }
 
     fun getAllPostsJson(): String {
+<<<<<<< HEAD
         return activePosts().joinToString(prefix = "[", postfix = "]") { formatPostJson(it) }
     }
 
@@ -244,17 +416,63 @@ object NGomaCore {
         p.likesJson_ = safeJson(likesJson, "[]")
         p.isave()
         return true
+=======
+        var json = "[]"
+        TGate.data {
+            val list = Post.tms.all().filter { it.deleted_ == 0L }
+            json = list.joinToString(prefix = "[", postfix = "]") { p ->
+                """{"id":${p.id_},"authorId":${p.authorId_},"caption":"${esc(p.caption_)}","mediaUrl":"${esc(p.mediaUrl_)}","mediaType":"${esc(p.mediaType_)}","time":${p.time_},"edited":${p.edited_ == 1L},"likes":${p.likesJson_}}"""
+            }
+        }
+        return json
+    }
+
+    fun editPost(postId: Double, caption: String): Boolean {
+        var ok = false
+        TGate.data {
+            val targetId = postId.toLong()
+            val p = Post.tms.all().find { it.id_ == targetId && it.deleted_ == 0L }
+            if (p != null) {
+                p.caption_ = caption
+                p.edited_ = 1L
+                Post.tms.save(p)
+                ok = true
+            }
+        }
+        return ok
+    }
+
+    fun updatePostLikes(postId: Double, likesJson: String): Boolean {
+        var ok = false
+        TGate.data {
+            val targetId = postId.toLong()
+            val p = Post.tms.all().find { it.id_ == targetId && it.deleted_ == 0L }
+            if (p != null) {
+                p.likesJson_ = likesJson
+                Post.tms.save(p)
+                ok = true
+            }
+        }
+        return ok
+>>>>>>> origin/develop
     }
 
     fun deletePost(postId: Double): Boolean {
-        val targetId = postId.toLong()
-        val p = Post.tms.with(Post()).lazy().filter().coreBuild().find { it.id_ == targetId } ?: return false
-        p.deleted_ = 1L
-        p.isave()
-        return true
+        var ok = false
+        TGate.data {
+            val targetId = postId.toLong()
+            val p = Post.tms.all().find { it.id_ == targetId }
+            if (p != null) {
+                p.deleted_ = 1L
+                Post.tms.save(p)
+                ok = true
+            }
+        }
+        return ok
     }
 
     fun addComment(postId: Double, authorId: Double, text: String, time: String, parentId: Double): Double {
+<<<<<<< HEAD
         val c = PostComment()
         c.postId_ = postId.toLong()
         c.authorId_ = authorId.toLong()
@@ -269,10 +487,35 @@ object NGomaCore {
         return allComments().joinToString(prefix = "[", postfix = "]") { c ->
             val likes = safeJson(c.likesJson_, "[]")
             """{"id":${c.id_},"postId":${c.postId_},"authorId":${c.authorId_},"text":"${esc(c.text_)}","time":"${esc(c.time_)}","parentId":${c.parentId_},"edited":${c.edited_ == 1L},"deleted":${c.deleted_ == 1L},"likes":$likes}"""
+=======
+        var id = 0.0
+        TGate.data {
+            val c = PostComment()
+            c.postId_ = postId.toLong()
+            c.authorId_ = authorId.toLong()
+            c.text_ = text
+            c.time_ = time
+            c.parentId_ = parentId.toLong()
+            PostComment.tms.save(c)
+            id = c.id_.toDouble()
         }
+        return id
+    }
+
+    fun getAllCommentsJson(): String {
+        var json = "[]"
+        TGate.data {
+            val list = PostComment.tms.all()
+            json = list.joinToString(prefix = "[", postfix = "]") { c ->
+                """{"id":${c.id_},"postId":${c.postId_},"authorId":${c.authorId_},"text":"${esc(c.text_)}","time":${c.time_},"parentId":${c.parentId_},"edited":${c.edited_ == 1L},"deleted":${c.deleted_ == 1L},"likes":${c.likesJson_}}"""
+            }
+>>>>>>> origin/develop
+        }
+        return json
     }
 
     fun editComment(commentId: Double, text: String): Boolean {
+<<<<<<< HEAD
         val targetId = commentId.toLong()
         val c = allComments().find { it.id_ == targetId } ?: return false
         c.text_ = text
@@ -296,6 +539,49 @@ object NGomaCore {
         c.likesJson_ = safeJson(likesJson, "[]")
         c.isave()
         return true
+=======
+        var ok = false
+        TGate.data {
+            val targetId = commentId.toLong()
+            val c = PostComment.tms.all().find { it.id_ == targetId }
+            if (c != null) {
+                c.text_ = text
+                c.edited_ = 1L
+                PostComment.tms.save(c)
+                ok = true
+            }
+        }
+        return ok
+    }
+
+    fun deleteComment(commentId: Double): Boolean {
+        var ok = false
+        TGate.data {
+            val targetId = commentId.toLong()
+            val c = PostComment.tms.all().find { it.id_ == targetId }
+            if (c != null) {
+                c.deleted_ = 1L
+                c.text_ = ""
+                PostComment.tms.save(c)
+                ok = true
+            }
+        }
+        return ok
+    }
+
+    fun updateCommentLikes(commentId: Double, likesJson: String): Boolean {
+        var ok = false
+        TGate.data {
+            val targetId = commentId.toLong()
+            val c = PostComment.tms.all().find { it.id_ == targetId }
+            if (c != null) {
+                c.likesJson_ = likesJson
+                PostComment.tms.save(c)
+                ok = true
+            }
+        }
+        return ok
+>>>>>>> origin/develop
     }
 }
 
