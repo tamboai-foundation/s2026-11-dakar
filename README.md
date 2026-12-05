@@ -29,5 +29,11 @@ Posez vos questions à votre Team Lead, puis à la formation (contact@tamboai.co
 - Test Git : Ibrahima Dram�
 - Test Git : Zakariyaou Saidou
 - Test Git : BEMYA ALFREDE
+<<<<<<< HEAD
 - Test Git: Daniel AMEWONOUVOIN 
 - Test Git : Essino Samuel
+=======
+-Test Git: Daniel AMEWONOUVOIN 
+- Test Git : Michel Almont
+- Test Git : Boubou Ba
+>>>>>>> 7c2304d0e3c5da62ef47ad7b2f3133477f6c1fbb
