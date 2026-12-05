@@ -14,11 +14,19 @@ class Conversation : TModel<Conversation>() {
     var muted    = IntField().default(0)
     var archived = IntField().default(0)
 
-    @TMignore var title_    by title
-    @TMignore var unread_   by unread
-    @TMignore var pinned_   by pinned
-    @TMignore var muted_    by muted
+    // Ajout du participant et du type 
+    var type = TextField().default("private")
+    var membersJson = TextField().default("[]")
+
+
+    @TMignore var title_ by title
+    @TMignore var unread_ by unread
+    @TMignore var pinned_ by pinned
+    @TMignore var muted_ by muted
     @TMignore var archived_ by archived
+
+    @TMignore var type_ by type
+    @TMignore var membersJson_ by membersJson
 
     companion object {
         val tms by lazy { Tms(Conversation::class) }
