@@ -1,4 +1,5 @@
-﻿package ai.tambo.foundation.ngoma.models
+﻿
+package ai.tambo.foundation.ngoma.models
 
 import ai.tambo.tmodeler.field.common.IntField
 import ai.tambo.tmodeler.field.common.TextField
@@ -7,6 +8,7 @@ import ai.tambo.tmodeler.model.TMignore
 import ai.tambo.tmodeler.ms.Tms
 
 class Message : TModel<Message>() {
+
     var conversationId = IntField().default(0)
     var authorId = IntField().default(0)
     var text = TextField().default("")

@@ -36,4 +36,8 @@ Posez vos questions à votre Team Lead, puis à la formation (contact@tamboai.co
 -Test Git: Daniel AMEWONOUVOIN 
 - Test Git : Michel Almont
 - Test Git : Boubou Ba
+<<<<<<< HEAD
 >>>>>>> 7c2304d0e3c5da62ef47ad7b2f3133477f6c1fbb
+=======
+- Test Git : Yanne Pharell Tatang
+>>>>>>> 36e64e281e8e8ff9cd7fd32107464310322f3da6
