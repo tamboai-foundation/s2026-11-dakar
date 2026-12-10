@@ -1,4 +1,5 @@
-import { getCore } from './tm'
+﻿import { getCore } from './tm'
+import { ME } from './mock'
 import type { Conversation, Message, MessagingBridge } from './types'
 
 /**
@@ -26,6 +27,56 @@ export class TModelerMessagingBridge implements MessagingBridge {
     }
   }
 
+  private parseJsonArray<T>(raw: unknown): T[] {
+    if (typeof raw !== 'string' || !raw.trim()) return []
+    try {
+      const parsed = JSON.parse(raw)
+      return Array.isArray(parsed) ? (parsed as T[]) : []
+    } catch {
+      return []
+    }
+  }
+
+  private resolveAuthorId(c: Record<string, unknown>): number {
+    const preferredId = Number(ME) || 1
+    if (typeof c.ngomaGetAllUsers === 'function') {
+      const users = this.parseJsonArray<{ id?: number | string }>(
+        (c.ngomaGetAllUsers as () => string)(),
+      )
+      if (users.length > 0) {
+        const matched = users.find((u) => Number(u.id) === preferredId)
+        if (matched && Number(matched.id) > 0) return Number(matched.id)
+        const firstId = Number(users[0]?.id ?? 0)
+        if (firstId > 0) return firstId
+      }
+    }
+
+    if (typeof c.ngomaRegisterUser === 'function') {
+      try {
+        const res = (
+          c.ngomaRegisterUser as (
+            name: string,
+            identifier: string,
+            password: string,
+            joinedAt: string,
+          ) => string
+        )(
+          `Utilisateur ${preferredId}`,
+          `user_${preferredId}@ngoma.local`,
+          'ngoma-default-pass',
+          String(Date.now()),
+        )
+        const parsed = JSON.parse(res) as { id?: number | string; user?: { id?: number | string } }
+        const createdId = Number(parsed?.id ?? parsed?.user?.id ?? 0)
+        if (createdId > 0) return createdId
+      } catch {
+        // Ignore si l'enregistrement automatique n'est pas nécessaire ou échoue
+      }
+    }
+
+    return preferredId > 0 ? preferredId : 1
+  }
+
   // Tâche 2.2 : Liste & Aperçu
   conversations(): Conversation[] {
     return []
@@ -51,12 +102,79 @@ export class TModelerMessagingBridge implements MessagingBridge {
   setArchived(_conversationId: number, _value: boolean): void {}
 
   // Tâche 2.6 : Lire les messages
-  messages(_conversationId: number): Message[] {
-    return []
+  messages(conversationId: number): Message[] {
+    const c = this.core()
+    if (!c || typeof c.ngomaGetAllMessages !== 'function') return []
+
+    const rawList = this.parseJsonArray<Record<string, unknown>>(c.ngomaGetAllMessages())
+
+    return rawList
+      .map((item): Message | null => {
+        const id = Number(item.id ?? 0)
+        const convId = Number(item.conversationId ?? 0)
+        if (!id || convId !== conversationId) return null
+
+        const rawReactions =
+          item.reactions && typeof item.reactions === 'object' && !Array.isArray(item.reactions)
+            ? (item.reactions as Record<string, unknown>)
+            : {}
+
+        const reactions: Record<string, number> = {}
+        for (const [emoji, users] of Object.entries(rawReactions)) {
+          if (!emoji) continue
+          const count = Array.isArray(users) ? users.length : Number(users ?? 0)
+          if (!Number.isNaN(count) && count > 0) {
+            reactions[emoji] = count
+          }
+        }
+
+        const timeNum = Number(item.time)
+        const replyToNum = Number(item.replyToId ?? 0)
+        const attachmentStr = typeof item.attachment === 'string' ? item.attachment : ''
+
+        return {
+          id,
+          conversationId: convId,
+          authorId: Number(item.authorId ?? 0),
+          text: String(item.text ?? ''),
+          time: Number.isNaN(timeNum) ? Date.now() : timeNum,
+          replyToId: replyToNum > 0 ? replyToNum : undefined,
+          edited: Boolean(item.edited ?? false),
+          deleted: Boolean(item.deleted ?? false),
+          attachment: attachmentStr.length > 0 ? attachmentStr : undefined,
+          reactions,
+        }
+      })
+      .filter((msg): msg is Message => msg !== null)
   }
 
   // Tâche 2.7 : Envoyer un message
-  send(_conversationId: number, _text: string, _opts?: { replyToId?: number; attachment?: string }): void {}
+  send(conversationId: number, text: string, opts?: { replyToId?: number; attachment?: string }): void {
+    const trimmed = text.trim()
+    const attachment = opts?.attachment?.trim() ?? ''
+    if (!trimmed && !attachment) return
+
+    const c = this.core()
+    if (!c || typeof c.ngomaSendMessage !== 'function') return
+
+    const authorId = this.resolveAuthorId(c as Record<string, unknown>)
+    const time = String(Date.now())
+    const replyToId = opts?.replyToId ?? 0
+
+    try {
+      c.ngomaSendMessage(
+        Number(conversationId),
+        Number(authorId),
+        trimmed,
+        time,
+        Number(replyToId),
+        attachment,
+      )
+      this.emit()
+    } catch {
+      // Évite de faire planter l'UI si le core n'est pas encore initialisé
+    }
+  }
 
   // Tâche 2.8 : Modifier & Supprimer
   edit(_messageId: number, _text: string): void {}
