@@ -1,5 +1,6 @@
 import type { AccountBridge, User }
 from './types'
+import { getCore } from './tm'
 
 export class TModelerAccountBridge implements AccountBridge {
 
@@ -10,7 +11,26 @@ async restoreSession(): Promise<User | null> {
     throw new Error("Connexion non encore implémenté");
  }
  async register(name: string, identifier: string, password: string): Promise<User> {
-     throw new Error("Inscription non encore implementee");
+    const core = getCore();
+    if (!core) {
+        throw new Error("TModeler n'est pas initialisé");
+    }
+    const result = core.ngomaRegisterUser(
+        name, 
+        identifier,
+        password,
+        new Date().toISOString()
+    );
+
+    const user = JSON.parse(result) as User & { joinedAt?: String | Number };
+    return {
+        id: Number(user.id),
+        name: user.name,
+        bio: user.bio,
+        joinedAt: user.joinedAt
+        ? new Date(user.joinedAt).getTime()
+        : undefined,
+    };
  }
  async logout(): Promise<void> {
     throw new Error("Deconnexion non encore implementee");
