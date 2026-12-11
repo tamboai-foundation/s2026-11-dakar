@@ -79,11 +79,32 @@ export class TModelerMessagingBridge implements MessagingBridge {
 
   // Tâche 2.2 : Liste & Aperçu
   conversations(): Conversation[] {
-    return []
+    const c = this.core()
+    if (!c || typeof c.ngomaGetAllConversations !== 'function') return []
+
+    const rawList = this.parseJsonArray<Record<string, unknown>>(c.ngomaGetAllConversations())
+
+    return rawList
+      .map((item): Conversation | null => {
+        const id = Number(item.id ?? 0)
+        if (!id) return null
+        return {
+          id,
+          title: String(item.title ?? ''),
+          unread: Number(item.unread ?? 0) || 0,
+          pinned: Boolean(item.pinned ?? false),
+          muted: Boolean(item.muted ?? false),
+          archived: Boolean(item.archived ?? false),
+        }
+      })
+      .filter((conv): conv is Conversation => conv !== null)
   }
 
-  lastMessage(_conversationId: number): Message | undefined {
-    return undefined
+  lastMessage(conversationId: number): Message | undefined {
+    return [...this.messages(conversationId)]
+      .filter((m) => !m.deleted)
+      .sort((a, b) => a.time - b.time || a.id - b.id)
+      .pop()
   }
 
   // Tâche 2.3 : Créer une discussion
