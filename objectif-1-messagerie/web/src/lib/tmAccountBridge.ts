@@ -15,22 +15,35 @@ async restoreSession(): Promise<User | null> {
     if (!core) {
         throw new Error("TModeler n'est pas initialisé");
     }
+
     const result = core.ngomaRegisterUser(
         name, 
         identifier,
         password,
-        new Date().toISOString()
+        String(Date.now())
     );
 
-    const user = JSON.parse(result) as User & { joinedAt?: String | Number };
-    return {
-        id: Number(user.id),
-        name: user.name,
-        bio: user.bio,
-        joinedAt: user.joinedAt
-        ? new Date(user.joinedAt).getTime()
-        : undefined,
+    if (!result) {
+        throw new Error("Échec de l'inscription dans TModeler");
+    }
+
+
+    const raw = JSON.parse(result) as {
+        id: number | string,
+        name: string,
+        bio?: string,
+        joinedAt?: number | string
     };
+
+    const joinedAtNum = Number(raw.joinedAt);
+
+    return {
+        id: Number(raw.id),
+        name: raw.name,
+        bio: raw.bio || undefined,
+        joinedAt: !Number.isNaN(joinedAtNum) && joinedAtNum > 0 ?
+        joinedAtNum: undefined,
+    }
  }
  async logout(): Promise<void> {
     throw new Error("Deconnexion non encore implementee");
