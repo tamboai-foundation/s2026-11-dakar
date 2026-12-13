@@ -82,6 +82,72 @@ object NGomaCore {
         }
         return ok
     }
+        // --- TACHE 1.4 : SESSION & DECONNEXION ---
+    private var currentUserId: Long = 0L
+
+    private fun userJson(u: User): String =
+        """{"id":${u.id_},"name":"${esc(u.name_)}","identifier":"${esc(u.identifier_)}","bio":"${esc(u.bio_)}","joinedAt":${u.joinedAt_}}"""
+
+    fun loginUser(identifier: String, password: String): String {
+        var json = ""
+        TGate.data {
+            val cleanId = identifier.trim()
+            val user = User.tms.all().find {
+                it.deleted_ == 0L &&
+                    it.identifier_.equals(cleanId, ignoreCase = true) &&
+                    it.password_ == password
+            }
+            if (user != null) {
+                currentUserId = user.id_
+                json = userJson(user)
+            }
+        }
+        return json
+    }
+
+    fun restoreSession(userId: Double): String {
+        var json = ""
+        TGate.data {
+            val targetId = userId.toLong()
+            val user = User.tms.all().find { it.id_ == targetId && it.deleted_ == 0L }
+            if (user != null) {
+                currentUserId = user.id_
+                json = userJson(user)
+            } else {
+                currentUserId = 0L
+            }
+        }
+        return json
+    }
+
+    fun logout(): Boolean {
+        currentUserId = 0L
+        return true
+    }
+
+    // --- TACHE 1.5 : ANNUAIRE ---
+    fun getUserByIdJson(userId: Double): String {
+        var json = ""
+        TGate.data {
+            val targetId = userId.toLong()
+            val user = User.tms.all().find { it.id_ == targetId && it.deleted_ == 0L }
+            if (user != null) json = userJson(user)
+        }
+        return json
+    }
+
+    fun searchUsersJson(query: String): String {
+        var json = "[]"
+        TGate.data {
+            val q = query.trim().lowercase()
+            val list = User.tms.all().filter {
+                it.deleted_ == 0L &&
+                    (q.isEmpty() || it.name_.lowercase().contains(q) || it.identifier_.lowercase().contains(q))
+            }
+            json = list.joinToString(prefix = "[", postfix = "]") { userJson(it) }
+        }
+        return json
+    }
 
     // --- GROUPE 2 : MESSAGERIE & PARTICIPANTS ---
     fun createConversation(title: String): Double {
@@ -536,3 +602,18 @@ fun ngomaDeleteComment(commentId: Double): Boolean = NGomaCore.deleteComment(com
 
 @JsExport @JsName("ngomaToggleCommentLike")
 fun ngomaToggleCommentLike(commentId: Double, userId: Double): Boolean = NGomaCore.toggleCommentLike(commentId, userId)
+
+@JsExport @JsName("ngomaLoginUser")
+fun ngomaLoginUser(identifier: String, password: String): String = NGomaCore.loginUser(identifier, password)
+
+@JsExport @JsName("ngomaRestoreSession")
+fun ngomaRestoreSession(userId: Double): String = NGomaCore.restoreSession(userId)
+
+@JsExport @JsName("ngomaLogout")
+fun ngomaLogout(): Boolean = NGomaCore.logout()
+
+@JsExport @JsName("ngomaGetUserById")
+fun ngomaGetUserById(userId: Double): String = NGomaCore.getUserByIdJson(userId)
+
+@JsExport @JsName("ngomaSearchUsers")
+fun ngomaSearchUsers(query: String): String = NGomaCore.searchUsersJson(query)
