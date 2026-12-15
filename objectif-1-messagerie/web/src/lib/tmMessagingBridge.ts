@@ -116,11 +116,48 @@ export class TModelerMessagingBridge implements MessagingBridge {
   markRead(_conversationId: number): void {}
 
   // Tâche 2.5 : Options de discussion
-  setPinned(_conversationId: number, _value: boolean): void {}
+  /**
+   * ngomaUpdateConversationFlags réécrit les 4 drapeaux à la fois :
+   * on relit l'état actuel de la discussion et on ne change que le drapeau demandé.
+   */
+  private updateFlags(
+    conversationId: number,
+    patch: Partial<Pick<Conversation, 'pinned' | 'muted' | 'archived'>>,
+  ): void {
+    const c = this.core()
+    if (!c || typeof c.ngomaUpdateConversationFlags !== 'function') return
 
-  setMuted(_conversationId: number, _value: boolean): void {}
+    const current = this.conversations().find((conv) => conv.id === conversationId)
+    if (!current) return
 
-  setArchived(_conversationId: number, _value: boolean): void {}
+    const next = { ...current, ...patch }
+    if (next.pinned === current.pinned && next.muted === current.muted && next.archived === current.archived) return
+
+    try {
+      const ok = c.ngomaUpdateConversationFlags(
+        Number(conversationId),
+        Number(next.unread),
+        next.pinned ? 1 : 0,
+        next.muted ? 1 : 0,
+        next.archived ? 1 : 0,
+      )
+      if (ok) this.emit()
+    } catch {
+      // Évite de faire planter l'UI si le core n'est pas encore initialisé
+    }
+  }
+
+  setPinned(conversationId: number, value: boolean): void {
+    this.updateFlags(conversationId, { pinned: value })
+  }
+
+  setMuted(conversationId: number, value: boolean): void {
+    this.updateFlags(conversationId, { muted: value })
+  }
+
+  setArchived(conversationId: number, value: boolean): void {
+    this.updateFlags(conversationId, { archived: value })
+  }
 
   // Tâche 2.6 : Lire les messages
   messages(conversationId: number): Message[] {
@@ -183,15 +220,18 @@ export class TModelerMessagingBridge implements MessagingBridge {
     const replyToId = opts?.replyToId ?? 0
 
     try {
-      c.ngomaSendMessage(
-        Number(conversationId),
-        Number(authorId),
-        trimmed,
-        time,
-        Number(replyToId),
-        attachment,
+      const id = Number(
+        c.ngomaSendMessage(
+          Number(conversationId),
+          Number(authorId),
+          trimmed,
+          time,
+          Number(replyToId),
+          attachment,
+        ),
       )
-      this.emit()
+      // ngomaSendMessage renvoie 0 si rien n'a été enregistré (discussion ou auteur introuvable)
+      if (id > 0) this.emit()
     } catch {
       // Évite de faire planter l'UI si le core n'est pas encore initialisé
     }
@@ -203,5 +243,23 @@ export class TModelerMessagingBridge implements MessagingBridge {
   remove(_messageId: number): void {}
 
   // Tâche 2.9 : Réactions
-  react(_messageId: number, _emoji: string): void {}
+  /**
+   * Ajoute la réaction de l'utilisateur courant, ou la retire si elle existe déjà (bascule).
+   * Le core expose ngomaToggleMessageReaction (remplace l'ancien ngomaUpdateMessageReactions depuis F1-15).
+   */
+  react(messageId: number, emoji: string): void {
+    const value = emoji.trim()
+    if (!messageId || !value) return
+
+    const c = this.core()
+    if (!c || typeof c.ngomaToggleMessageReaction !== 'function') return
+
+    try {
+      const authorId = this.resolveAuthorId(c as Record<string, unknown>)
+      const ok = c.ngomaToggleMessageReaction(Number(messageId), Number(authorId), value)
+      if (ok) this.emit()
+    } catch {
+      // Évite de faire planter l'UI si le core n'est pas encore initialisé
+    }
+  }
 }
