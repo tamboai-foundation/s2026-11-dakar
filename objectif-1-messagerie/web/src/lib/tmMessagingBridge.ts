@@ -271,9 +271,34 @@ export class TModelerMessagingBridge implements MessagingBridge {
   }
 
   // Tâche 2.8 : Modifier & Supprimer
-  edit(_messageId: number, _text: string): void {}
+  edit(messageId: number, text: string): void {
+    const trimmed = text.trim()
+    if (!messageId || !trimmed) return
 
-  remove(_messageId: number): void {}
+    const c = this.core()
+    if (!c || typeof c.ngomaEditMessage !== 'function') return
+
+    try {
+      const ok = Boolean(c.ngomaEditMessage(Number(messageId), trimmed))
+      if (ok) this.emit()
+    } catch {
+      // Évite de faire planter l'UI si le core n'est pas encore initialisé
+    }
+  }
+
+  remove(messageId: number): void {
+    if (!messageId) return
+
+    const c = this.core()
+    if (!c || typeof c.ngomaDeleteMessage !== 'function') return
+
+    try {
+      const ok = Boolean(c.ngomaDeleteMessage(Number(messageId)))
+      if (ok) this.emit()
+    } catch {
+      // Évite de faire planter l'UI si le core n'est pas encore initialisé
+    }
+  }
 
   // Tâche 2.9 : Réactions
   /**
