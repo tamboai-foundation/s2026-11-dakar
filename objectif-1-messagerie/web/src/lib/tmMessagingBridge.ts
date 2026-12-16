@@ -107,9 +107,42 @@ export class TModelerMessagingBridge implements MessagingBridge {
       .pop()
   }
 
-  // Tâche 2.3 : Créer une discussion
-  createConversation(_title: string): number {
-    return 0
+   // Tâche 2.3 : Créer une discussion
+  createConversation(title: string): number {
+    const cleanTitle = title.trim()
+    if (!cleanTitle) return 0
+
+    const c = this.core()
+    if (!c || typeof c.ngomaCreateConversation !== 'function') return 0
+
+    try {
+      const id = Number(c.ngomaCreateConversation(cleanTitle) ?? 0)
+      if (id <= 0) return 0
+
+      if (typeof c.ngomaAddConversationMember === 'function') {
+        const now = String(Date.now())
+        const authorId = this.resolveAuthorId(c as Record<string, unknown>)
+        c.ngomaAddConversationMember(id, authorId, 'admin', now)
+
+        if (typeof c.ngomaGetAllUsers === 'function') {
+          const users = this.parseJsonArray<{ id?: number | string; name?: string }>(
+            c.ngomaGetAllUsers(),
+          )
+          const target = users.find(
+            (u) => (u.name ?? '').trim().toLowerCase() === cleanTitle.toLowerCase(),
+          )
+          const targetId = Number(target?.id ?? 0)
+          if (targetId > 0 && targetId !== authorId) {
+            c.ngomaAddConversationMember(id, targetId, 'member', now)
+          }
+        }
+      }
+
+      this.emit()
+      return id
+    } catch {
+      return 0
+    }
   }
 
   // Tâche 2.4 : Lu / Non-lu
