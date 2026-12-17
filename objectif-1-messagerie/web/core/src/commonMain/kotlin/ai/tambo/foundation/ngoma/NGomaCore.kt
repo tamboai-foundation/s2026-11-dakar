@@ -29,18 +29,74 @@ object NGomaCore {
         s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "")
 
     // --- GROUPE 1 : UTILISATEURS ---
-    fun registerUser(name: String, identifier: String, password: String, joinedAt: String): String {
-        var json = ""
+    fun registerUser(
+        name: String,
+        identifier: String,
+        password: String,
+        joinedAt: String,
+        complete: (result: String, error: String) -> Unit,
+    ) {
         TGate.data {
-            val u = User()
-            u.name_ = name
-            u.identifier_ = identifier
-            u.password_ = password
-            u.joinedAt_ = joinedAt
-            User.tms.save(u)
-            json = """{"id":${u.id_},"name":"${esc(u.name_)}","bio":"${esc(u.bio_)}","joinedAt":${u.joinedAt_}}"""
+            try {
+                val u = User()
+                u.name_ = name
+                u.identifier_ = identifier
+                u.password_ = password
+                u.joinedAt_ = joinedAt
+                User.tms.save(u)
+                val json = """{"id":${u._id_},"name":"${esc(u.name_)}","bio":"${esc(u.bio_)}","joinedAt":${u.joinedAt_}}"""
+                complete(json, "")
+            } catch (error: Throwable) {
+                complete("", error.message ?: "Échec de l'inscription dans TModeler")
+            }
         }
-        return json
+    }
+
+    fun loginUser(identifier: String, password: String, complete: (result: String, error: String) -> Unit) {
+        TGate.data {
+            try {
+                val normalizedIdentifier = identifier.trim()
+                val user = User.tms.all().find {
+                    it.deleted_ == 0L &&
+                        it.identifier_.trim() == normalizedIdentifier &&
+                        it.password_ == password
+                }
+                val json = if (user == null) "" else
+                    """{"id":${user._id_},"name":"${esc(user.name_)}","bio":"${esc(user.bio_)}","joinedAt":${user.joinedAt_}}"""
+                complete(json, "")
+            } catch (error: Throwable) {
+                complete("", error.message ?: "Échec de la connexion dans TModeler")
+            }
+        }
+    }
+
+    fun getUserById(userId: Double, complete: (result: String, error: String) -> Unit) {
+        TGate.data {
+            try {
+                val user = User.tms.all().find {
+                    it._id_ == userId.toLong() && it.deleted_ == 0L
+                }
+                val json = if (user == null) "" else
+                    """{"id":${user._id_},"name":"${esc(user.name_)}","bio":"${esc(user.bio_)}","joinedAt":${user.joinedAt_}}"""
+                complete(json, "")
+            } catch (error: Throwable) {
+                complete("", error.message ?: "Impossible de restaurer la session")
+            }
+        }
+    }
+
+    fun getAllUsersJsonAsync(complete: (result: String, error: String) -> Unit) {
+        TGate.data {
+            try {
+                val list = User.tms.all().filter { it.deleted_ == 0L }
+                val json = list.joinToString(prefix = "[", postfix = "]") { u ->
+                    """{"id":${u._id_},"name":"${esc(u.name_)}","bio":"${esc(u.bio_)}","joinedAt":${u.joinedAt_}}"""
+                }
+                complete(json, "")
+            } catch (error: Throwable) {
+                complete("", error.message ?: "Impossible de charger l'annuaire")
+            }
+        }
     }
 
     fun getAllUsersJson(): String {
@@ -48,39 +104,62 @@ object NGomaCore {
         TGate.data {
             val list = User.tms.all().filter { it.deleted_ == 0L }
             json = list.joinToString(prefix = "[", postfix = "]") { u ->
-                """{"id":${u.id_},"name":"${esc(u.name_)}","identifier":"${esc(u.identifier_)}","password":"${esc(u.password_)}","bio":"${esc(u.bio_)}","joinedAt":${u.joinedAt_}}"""
+                """{"id":${u._id_},"name":"${esc(u.name_)}","bio":"${esc(u.bio_)}","joinedAt":${u.joinedAt_}}"""
             }
         }
         return json
     }
 
-    fun updateUserProfile(userId: Double, name: String, bio: String): Boolean {
-        var ok = false
+    fun userIdentifierExists(identifier: String, complete: (exists: Boolean, error: String) -> Unit) {
         TGate.data {
-            val targetId = userId.toLong()
-            val user = User.tms.all().find { it.id_ == targetId && it.deleted_ == 0L }
-            if (user != null) {
-                if (name.isNotEmpty()) user.name_ = name
-                user.bio_ = bio
-                User.tms.save(user)
-                ok = true
+            try {
+                val normalizedIdentifier = identifier.trim()
+                val exists = User.tms.all().any {
+                    it.deleted_ == 0L && it.identifier_.trim() == normalizedIdentifier
+                }
+                complete(exists, "")
+            } catch (error: Throwable) {
+                complete(false, error.message ?: "Impossible de vérifier l'identifiant")
             }
         }
-        return ok
     }
 
-    fun deleteUser(userId: Double): Boolean {
-        var ok = false
+    fun updateUserProfile(
+        userId: Double,
+        name: String,
+        bio: String,
+        complete: (updated: Boolean, error: String) -> Unit,
+    ) {
         TGate.data {
-            val targetId = userId.toLong()
-            val user = User.tms.all().find { it.id_ == targetId }
-            if (user != null) {
-                user.deleted_ = 1L
-                User.tms.save(user)
-                ok = true
+            try {
+                val targetId = userId.toLong()
+                val user = User.tms.all().find { it._id_ == targetId && it.deleted_ == 0L }
+                if (user != null) {
+                    if (name.isNotEmpty()) user.name_ = name
+                    user.bio_ = bio
+                    User.tms.save(user)
+                }
+                complete(user != null, "")
+            } catch (error: Throwable) {
+                complete(false, error.message ?: "Impossible de modifier le profil")
             }
         }
-        return ok
+    }
+
+    fun deleteUser(userId: Double, complete: (deleted: Boolean, error: String) -> Unit) {
+        TGate.data {
+            try {
+                val targetId = userId.toLong()
+                val user = User.tms.all().find { it._id_ == targetId }
+                if (user != null) {
+                    user.deleted_ = 1L
+                    User.tms.save(user)
+                }
+                complete(user != null, "")
+            } catch (error: Throwable) {
+                complete(false, error.message ?: "Impossible de supprimer le compte")
+            }
+        }
     }
 
     // --- GROUPE 2 : MESSAGERIE & PARTICIPANTS ---
@@ -99,11 +178,11 @@ object NGomaCore {
         var ok = false
         TGate.data {
             val conv = Conversation.tms.all().find { it.id_ == convId.toLong() }
-            val user = User.tms.all().find { it.id_ == userId.toLong() && it.deleted_ == 0L }
+            val user = User.tms.all().find { it._id_ == userId.toLong() && it.deleted_ == 0L }
             if (conv != null && user != null) {
                 val existing = ConversationMember.tms.all().find {
                     it.conversation.available() && it.user.available() &&
-                        it.conversation_.id_ == conv.id_ && it.user_.id_ == user.id_
+                        it.conversation_.id_ == conv.id_ && it.user_._id_ == user._id_
                 }
                 if (existing == null) {
                     val m = ConversationMember()
@@ -127,7 +206,7 @@ object NGomaCore {
                 it.conversation.available() && it.user.available() && it.conversation_.id_ == targetId
             }
             json = members.joinToString(prefix = "[", postfix = "]") { m ->
-                """{"id":${m.id_},"conversationId":${m.conversation_.id_},"userId":${m.user_.id_},"role":"${esc(m.role_)}","joinedAt":${m.joinedAt_}}"""
+                """{"id":${m.id_},"conversationId":${m.conversation_.id_},"userId":${m.user_._id_},"role":"${esc(m.role_)}","joinedAt":${m.joinedAt_}}"""
             }
         }
         return json
@@ -141,7 +220,7 @@ object NGomaCore {
             json = list.joinToString(prefix = "[", postfix = "]") { c ->
                 val memberIds = allMembers
                     .filter { it.conversation.available() && it.user.available() && it.conversation_.id_ == c.id_ }
-                    .joinToString(prefix = "[", postfix = "]") { it.user_.id_.toString() }
+                    .joinToString(prefix = "[", postfix = "]") { it.user_._id_.toString() }
                 """{"id":${c.id_},"title":"${esc(c.title_)}","unread":${c.unread_},"pinned":${c.pinned_ == 1L},"muted":${c.muted_ == 1L},"archived":${c.archived_ == 1L},"memberIds":$memberIds}"""
             }
         }
@@ -169,7 +248,7 @@ object NGomaCore {
         var id = 0.0
         TGate.data {
             val conv = Conversation.tms.all().find { it.id_ == convId.toLong() }
-            val author = User.tms.all().find { it.id_ == authorId.toLong() }
+            val author = User.tms.all().find { it._id_ == authorId.toLong() }
             if (conv != null && author != null) {
                 val m = Message()
                 m.conversation_ = conv
@@ -197,14 +276,14 @@ object NGomaCore {
             val allReactions = MessageReaction.tms.all()
             json = list.joinToString(prefix = "[", postfix = "]") { m ->
                 val cId = if (m.conversation.available()) m.conversation_.id_ else 0L
-                val aId = if (m.author.available()) m.author_.id_ else 0L
+                val aId = if (m.author.available()) m.author_._id_ else 0L
                 val rId = if (m.replyTo.available()) m.replyTo_.id_ else 0L
                 val msgReactions = allReactions.filter {
                     it.message.available() && it.user.available() && it.message_.id_ == m.id_
                 }
                 val grouped = msgReactions.groupBy { it.emoji_ }
                 val reactionsJson = grouped.entries.joinToString(prefix = "{", postfix = "}") { (emoji, items) ->
-                    val userIds = items.joinToString(prefix = "[", postfix = "]") { it.user_.id_.toString() }
+                    val userIds = items.joinToString(prefix = "[", postfix = "]") { it.user_._id_.toString() }
                     """"${esc(emoji)}":$userIds"""
                 }
                 """{"id":${m.id_},"conversationId":$cId,"authorId":$aId,"text":"${esc(m.text_)}","time":${m.time_},"replyToId":$rId,"edited":${m.edited_ == 1L},"deleted":${m.deleted_ == 1L},"attachment":"${esc(m.attachment_)}","reactions":$reactionsJson}"""
@@ -247,11 +326,11 @@ object NGomaCore {
         var ok = false
         TGate.data {
             val msg = Message.tms.all().find { it.id_ == messageId.toLong() }
-            val user = User.tms.all().find { it.id_ == userId.toLong() }
+            val user = User.tms.all().find { it._id_ == userId.toLong() }
             if (msg != null && user != null && emoji.isNotEmpty()) {
                 val existing = MessageReaction.tms.all().find {
                     it.message.available() && it.user.available() &&
-                        it.message_.id_ == msg.id_ && it.user_.id_ == user.id_ && it.emoji_ == emoji
+                        it.message_.id_ == msg.id_ && it.user_._id_ == user._id_ && it.emoji_ == emoji
                 }
                 if (existing != null) {
                     MessageReaction.tms.delete(existing)
@@ -272,7 +351,7 @@ object NGomaCore {
     fun createPost(authorId: Double, caption: String, mediaUrl: String, mediaType: String, time: String): Double {
         var id = 0.0
         TGate.data {
-            val author = User.tms.all().find { it.id_ == authorId.toLong() }
+            val author = User.tms.all().find { it._id_ == authorId.toLong() }
             if (author != null) {
                 val p = Post()
                 p.author_ = author
@@ -293,10 +372,10 @@ object NGomaCore {
             val list = Post.tms.all().filter { it.deleted_ == 0L }
             val allLikes = PostLike.tms.all()
             json = list.joinToString(prefix = "[", postfix = "]") { p ->
-                val aId = if (p.author.available()) p.author_.id_ else 0L
+                val aId = if (p.author.available()) p.author_._id_ else 0L
                 val likesJson = allLikes
                     .filter { it.post.available() && it.user.available() && it.post_.id_ == p.id_ }
-                    .joinToString(prefix = "[", postfix = "]") { it.user_.id_.toString() }
+                    .joinToString(prefix = "[", postfix = "]") { it.user_._id_.toString() }
                 """{"id":${p.id_},"authorId":$aId,"caption":"${esc(p.caption_)}","mediaUrl":"${esc(p.mediaUrl_)}","mediaType":"${esc(p.mediaType_)}","time":${p.time_},"edited":${p.edited_ == 1L},"likes":$likesJson}"""
             }
         }
@@ -322,11 +401,11 @@ object NGomaCore {
         var ok = false
         TGate.data {
             val post = Post.tms.all().find { it.id_ == postId.toLong() && it.deleted_ == 0L }
-            val user = User.tms.all().find { it.id_ == userId.toLong() }
+            val user = User.tms.all().find { it._id_ == userId.toLong() }
             if (post != null && user != null) {
                 val existing = PostLike.tms.all().find {
                     it.post.available() && it.user.available() &&
-                        it.post_.id_ == post.id_ && it.user_.id_ == user.id_
+                        it.post_.id_ == post.id_ && it.user_._id_ == user._id_
                 }
                 if (existing != null) {
                     PostLike.tms.delete(existing)
@@ -360,7 +439,7 @@ object NGomaCore {
         var id = 0.0
         TGate.data {
             val post = Post.tms.all().find { it.id_ == postId.toLong() }
-            val author = User.tms.all().find { it.id_ == authorId.toLong() }
+            val author = User.tms.all().find { it._id_ == authorId.toLong() }
             if (post != null && author != null) {
                 val c = PostComment()
                 c.post_ = post
@@ -387,11 +466,11 @@ object NGomaCore {
             val allLikes = CommentLike.tms.all()
             json = list.joinToString(prefix = "[", postfix = "]") { c ->
                 val pId = if (c.post.available()) c.post_.id_ else 0L
-                val aId = if (c.author.available()) c.author_.id_ else 0L
+                val aId = if (c.author.available()) c.author_._id_ else 0L
                 val parId = if (c.parent.available()) c.parent_.id_ else 0L
                 val likesJson = allLikes
                     .filter { it.comment.available() && it.user.available() && it.comment_.id_ == c.id_ }
-                    .joinToString(prefix = "[", postfix = "]") { it.user_.id_.toString() }
+                    .joinToString(prefix = "[", postfix = "]") { it.user_._id_.toString() }
                 """{"id":${c.id_},"postId":$pId,"authorId":$aId,"text":"${esc(c.text_)}","time":${c.time_},"parentId":$parId,"edited":${c.edited_ == 1L},"deleted":${c.deleted_ == 1L},"likes":$likesJson}"""
             }
         }
@@ -432,11 +511,11 @@ object NGomaCore {
         var ok = false
         TGate.data {
             val comment = PostComment.tms.all().find { it.id_ == commentId.toLong() }
-            val user = User.tms.all().find { it.id_ == userId.toLong() }
+            val user = User.tms.all().find { it._id_ == userId.toLong() }
             if (comment != null && user != null) {
                 val existing = CommentLike.tms.all().find {
                     it.comment.available() && it.user.available() &&
-                        it.comment_.id_ == comment.id_ && it.user_.id_ == user.id_
+                        it.comment_.id_ == comment.id_ && it.user_._id_ == user._id_
                 }
                 if (existing != null) {
                     CommentLike.tms.delete(existing)
@@ -457,18 +536,49 @@ object NGomaCore {
 fun ngomaInit(dbName: String): Boolean = try { NGomaCore.init(dbName) } catch (_: Throwable) { false }
 
 @JsExport @JsName("ngomaRegisterUser")
-fun ngomaRegisterUser(name: String, identifier: String, password: String, joinedAt: String): String =
-    NGomaCore.registerUser(name, identifier, password, joinedAt)
+fun ngomaRegisterUser(
+    name: String,
+    identifier: String,
+    password: String,
+    joinedAt: String,
+    complete: (result: String, error: String) -> Unit,
+) = NGomaCore.registerUser(name, identifier, password, joinedAt, complete)
+
+@JsExport @JsName("ngomaLoginUser")
+fun ngomaLoginUser(
+    identifier: String,
+    password: String,
+    complete: (result: String, error: String) -> Unit,
+) = NGomaCore.loginUser(identifier, password, complete)
+
+@JsExport @JsName("ngomaGetUserById")
+fun ngomaGetUserById(userId: Double, complete: (result: String, error: String) -> Unit) =
+    NGomaCore.getUserById(userId, complete)
 
 @JsExport @JsName("ngomaGetAllUsers")
 fun ngomaGetAllUsers(): String = NGomaCore.getAllUsersJson()
 
+@JsExport @JsName("ngomaGetAllUsersAsync")
+fun ngomaGetAllUsersAsync(complete: (result: String, error: String) -> Unit) =
+    NGomaCore.getAllUsersJsonAsync(complete)
+
+@JsExport @JsName("ngomaUserIdentifierExists")
+fun ngomaUserIdentifierExists(
+    identifier: String,
+    complete: (exists: Boolean, error: String) -> Unit,
+) = NGomaCore.userIdentifierExists(identifier, complete)
+
 @JsExport @JsName("ngomaUpdateUserProfile")
-fun ngomaUpdateUserProfile(userId: Double, name: String, bio: String): Boolean =
-    NGomaCore.updateUserProfile(userId, name, bio)
+fun ngomaUpdateUserProfile(
+    userId: Double,
+    name: String,
+    bio: String,
+    complete: (updated: Boolean, error: String) -> Unit,
+) = NGomaCore.updateUserProfile(userId, name, bio, complete)
 
 @JsExport @JsName("ngomaDeleteUser")
-fun ngomaDeleteUser(userId: Double): Boolean = NGomaCore.deleteUser(userId)
+fun ngomaDeleteUser(userId: Double, complete: (deleted: Boolean, error: String) -> Unit) =
+    NGomaCore.deleteUser(userId, complete)
 
 @JsExport @JsName("ngomaCreateConversation")
 fun ngomaCreateConversation(title: String): Double = NGomaCore.createConversation(title)

@@ -7,7 +7,32 @@ type NGomaCore = {
   ngomaInit(dbName: string): boolean
   ngomaCreateNote(title: string, content: string): number
   ngomaNoteCount(): number
-  ngomaRegisterUser(name: string, identifier: string, password: string, joinedAt: string): string
+  ngomaRegisterUser(
+    name: string,
+    identifier: string,
+    password: string,
+    joinedAt: string,
+    complete: (result: string, error: string) => void,
+  ): void
+  ngomaLoginUser(
+    identifier: string,
+    password: string,
+    complete: (result: string, error: string) => void,
+  ): void
+  ngomaGetUserById(userId: number, complete: (result: string, error: string) => void): void
+  ngomaGetAllUsers(): string
+  ngomaGetAllUsersAsync(complete: (result: string, error: string) => void): void
+  ngomaUserIdentifierExists(
+    identifier: string,
+    complete: (exists: boolean, error: string) => void,
+  ): void
+  ngomaUpdateUserProfile(
+    userId: number,
+    name: string,
+    bio: string,
+    complete: (updated: boolean, error: string) => void,
+  ): void
+  ngomaDeleteUser(userId: number, complete: (deleted: boolean, error: string) => void): void
 }
 
 let core: NGomaCore | null = null

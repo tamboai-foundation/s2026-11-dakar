@@ -8,10 +8,10 @@ import ai.tambo.tmodeler.ms.Tms
 
 class User : TModel<User>() {
 
-    var name       = TextField()
+    var name       = TextField().default("")
     var bio        = TextField().default("")
     var joinedAt   = TextField().default("0")
-    var identifier = TextField().unique()
+    var identifier = TextField().default("").unique()
     var password   = TextField().default("")
     var verified   = IntField().default(0)
     var deleted    = IntField().default(0)
