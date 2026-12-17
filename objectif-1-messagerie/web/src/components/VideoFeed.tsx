@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { accountBridge, videoBridge, ME, type Post, type PostComment } from '../lib/bridge'
+import { accountBridge, videoBridge, type Post, type PostComment } from '../lib/bridge'
+import { getCurrentUserId } from '../lib/session'
 import { Avatar, useBridge } from './Home'
 
 const GRADIENTS = [
@@ -59,7 +60,8 @@ export function PostMiniature({ post }: { post: Post }) {
 /** Fil de vidéos façon TikTok (M1 SI, module 3) : défilement vertical, publier, aimer, commenter, modifier et supprimer ses vidéos. */
 export default function VideoFeed() {
   const [mineOnly, setMineOnly] = useState(false)
-  const posts = useBridge(videoBridge, () => (mineOnly ? videoBridge.userPosts(ME) : videoBridge.posts()))
+  const currentUserId = getCurrentUserId()
+  const posts = useBridge(videoBridge, () => (mineOnly && currentUserId != null ? videoBridge.userPosts(currentUserId) : videoBridge.posts()))
   const [commentsFor, setCommentsFor] = useState<number | null>(null)
   const [publishing, setPublishing] = useState(false)
   const [activeId, setActiveId] = useState<number | null>(null)
@@ -108,8 +110,9 @@ export default function VideoFeed() {
 function PostCard({ post, active, onComments }: { post: Post; active: boolean; onComments: () => void }) {
   const count = useBridge(videoBridge, () => videoBridge.comments(post.id).filter((c) => !c.deleted).length)
   const [menu, setMenu] = useState(false)
-  const liked = post.likes.includes(ME)
-  const mine = post.authorId === ME
+  const currentUserId = getCurrentUserId()
+  const liked = currentUserId != null && post.likes.includes(currentUserId)
+  const mine = post.authorId === currentUserId
 
   function edit() {
     setMenu(false)
@@ -223,8 +226,9 @@ function CommentsSheet({ postId, onClose }: { postId: number; onClose: () => voi
 }
 
 function CommentRow({ c, onReply, onEdit }: { c: PostComment; onReply: () => void; onEdit: () => void }) {
-  const mine = c.authorId === ME
-  const liked = c.likes.includes(ME)
+  const currentUserId = getCurrentUserId()
+  const mine = c.authorId === currentUserId
+  const liked = currentUserId != null && c.likes.includes(currentUserId)
   return (
     <div className="flex gap-2.5">
       <Avatar name={authorName(c.authorId)} size={32} />

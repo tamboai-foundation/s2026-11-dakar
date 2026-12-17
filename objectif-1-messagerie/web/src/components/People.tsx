@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { accountBridge, videoBridge, ME, type User } from '../lib/bridge'
+import { accountBridge, videoBridge, type User } from '../lib/bridge'
+import { getCurrentUserId } from '../lib/session'
 import { Avatar, useBridge } from './Home'
 import { PostMiniature } from './VideoFeed'
 
@@ -33,7 +34,7 @@ export default function People({ onWrite }: { onWrite: (name: string) => void })
             >
               <Avatar name={u.name} />
               <div className="min-w-0">
-                <p className="font-semibold truncate">{u.name}{u.id === ME ? ' (vous)' : ''}</p>
+                <p className="font-semibold truncate">{u.name}{u.id === getCurrentUserId() ? ' (vous)' : ''}</p>
                 <p className="text-[13px] text-secondary truncate">{u.bio || 'Pas de description'}</p>
               </div>
             </button>
@@ -61,7 +62,7 @@ function UserDetail({ user, onBack, onWrite }: { user: User; onBack: () => void;
         <h2 className="text-2xl font-extrabold">{user.name}</h2>
         <p className="text-secondary text-sm text-center max-w-md">{user.bio || 'Pas de description'}</p>
         {user.joinedAt && <p className="text-xs text-secondary/70">Membre depuis le {new Date(user.joinedAt).toLocaleDateString('fr-FR')}</p>}
-        {user.id !== ME && (
+        {user.id !== getCurrentUserId() && (
           <button className="mt-2 rounded-xl bg-brand hover:bg-brand-dark text-white font-semibold px-5 py-2.5" onClick={() => onWrite(user.name)}>
             Écrire un message
           </button>

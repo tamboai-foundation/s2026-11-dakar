@@ -1,4 +1,5 @@
 import type { AccountBridge, Conversation, Message, MessagingBridge, Post, PostComment, User, VideoBridge } from './types'
+import { clearCurrentUserId, getCurrentUserId, setCurrentUserId } from './session'
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const SESSION_KEY = 'ngoma_mock_user'
@@ -26,12 +27,16 @@ export class AccountBridgeMock implements AccountBridge {
     await sleep(900)
     const raw = localStorage.getItem(SESSION_KEY)
     this.me = raw ? (JSON.parse(raw) as User) : null
+    if (this.me) setCurrentUserId(this.me.id)
+    else clearCurrentUserId()
     return this.me
   }
   private async open(name: string): Promise<User> {
     await sleep(400)
     this.me = { id: 1, name: name.trim() || 'Moi', bio: '', joinedAt: Date.now() }
     localStorage.setItem(SESSION_KEY, JSON.stringify(this.me))
+    setCurrentUserId(this.me.id)
+    this.emit()
     return this.me
   }
   login(identifier: string, _password: string) {
@@ -41,8 +46,17 @@ export class AccountBridgeMock implements AccountBridge {
     return this.open(name)
   }
   async logout() {
-    localStorage.removeItem(SESSION_KEY)
-    this.me = null
+    let storageError: unknown
+    try {
+      localStorage.removeItem(SESSION_KEY)
+    } catch (error) {
+      storageError = error
+    } finally {
+      this.me = null
+      clearCurrentUserId()
+      this.emit()
+    }
+    if (storageError) throw new Error('Impossible de supprimer la session enregistrée sur cet appareil')
   }
 
   // Gestion des utilisateurs (M1 SI, module 1)
@@ -84,7 +98,7 @@ export class MessagingBridgeMock implements MessagingBridge {
     this.seed(1, 2, 'Salut ! Tu as vu le nouveau projet ?', now - 3_600_000)
     this.seed(1, 2, 'On commence demain matin.', now - 3_500_000)
     this.seed(2, 3, "Bienvenue dans l'équipe NGoma.", now - 86_400_000)
-    this.seed(2, ME, "Merci, content d'être là !", now - 86_000_000)
+    this.seed(2, 1, "Merci, content d'être là !", now - 86_000_000)
     this.seed(3, 4, "Tu peux m'envoyer le rapport ?", now - 7_200_000)
     this.seed(4, 5, 'Bonne journée à tous.', now - 172_800_000)
   }
@@ -114,7 +128,7 @@ export class MessagingBridgeMock implements MessagingBridge {
 
   send(conversationId: number, text: string, opts?: { replyToId?: number; attachment?: string }) {
     this.msgs.push({
-      id: this.nextId++, conversationId, authorId: ME, text, time: Date.now(),
+      id: this.nextId++, conversationId, authorId: getCurrentUserId() ?? ME, text, time: Date.now(),
       replyToId: opts?.replyToId, attachment: opts?.attachment, reactions: {},
     })
     this.emit()
@@ -206,7 +220,7 @@ export class VideoBridgeMock implements VideoBridge {
   }
   publish(input: { caption: string; file?: File }) {
     const post: Post = {
-      id: this.nextId++, authorId: ME, caption: input.caption.trim(),
+      id: this.nextId++, authorId: getCurrentUserId() ?? ME, caption: input.caption.trim(),
       mediaUrl: input.file ? URL.createObjectURL(input.file) : '',
       mediaType: input.file ? (input.file.type.startsWith('image/') ? 'image' : 'video') : undefined,
       time: Date.now(), likes: [],
@@ -228,14 +242,15 @@ export class VideoBridgeMock implements VideoBridge {
     this.emit()
   }
   toggleLike(postId: number) {
-    this.patchPost(postId, (p) => ({ ...p, likes: p.likes.includes(ME) ? p.likes.filter((u) => u !== ME) : [...p.likes, ME] }))
+    const userId = getCurrentUserId() ?? ME
+    this.patchPost(postId, (p) => ({ ...p, likes: p.likes.includes(userId) ? p.likes.filter((u) => u !== userId) : [...p.likes, userId] }))
   }
 
   comments(postId: number) {
     return this.notes.filter((c) => c.postId === postId).sort((a, b) => a.time - b.time)
   }
   addComment(postId: number, text: string, parentId?: number) {
-    this.addNote(postId, ME, text.trim(), Date.now(), parentId)
+    this.addNote(postId, getCurrentUserId() ?? ME, text.trim(), Date.now(), parentId)
     this.emit()
   }
   private patchNote(id: number, f: (c: PostComment) => PostComment) {
@@ -249,6 +264,7 @@ export class VideoBridgeMock implements VideoBridge {
     this.patchNote(commentId, (c) => ({ ...c, deleted: true, text: '' }))
   }
   toggleCommentLike(commentId: number) {
-    this.patchNote(commentId, (c) => ({ ...c, likes: c.likes.includes(ME) ? c.likes.filter((u) => u !== ME) : [...c.likes, ME] }))
+    const userId = getCurrentUserId() ?? ME
+    this.patchNote(commentId, (c) => ({ ...c, likes: c.likes.includes(userId) ? c.likes.filter((u) => u !== userId) : [...c.likes, userId] }))
   }
 }

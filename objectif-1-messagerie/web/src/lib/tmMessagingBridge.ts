@@ -1,5 +1,5 @@
 ﻿import { getCore } from './tm'
-import { ME } from './mock'
+import { getCurrentUserId } from './session'
 import type { Conversation, Message, MessagingBridge } from './types'
 
 /**
@@ -37,44 +37,8 @@ export class TModelerMessagingBridge implements MessagingBridge {
     }
   }
 
-  private resolveAuthorId(c: Record<string, unknown>): number {
-    const preferredId = Number(ME) || 1
-    if (typeof c.ngomaGetAllUsers === 'function') {
-      const users = this.parseJsonArray<{ id?: number | string }>(
-        (c.ngomaGetAllUsers as () => string)(),
-      )
-      if (users.length > 0) {
-        const matched = users.find((u) => Number(u.id) === preferredId)
-        if (matched && Number(matched.id) > 0) return Number(matched.id)
-        const firstId = Number(users[0]?.id ?? 0)
-        if (firstId > 0) return firstId
-      }
-    }
-
-    if (typeof c.ngomaRegisterUser === 'function') {
-      try {
-        const res = (
-          c.ngomaRegisterUser as (
-            name: string,
-            identifier: string,
-            password: string,
-            joinedAt: string,
-          ) => string
-        )(
-          `Utilisateur ${preferredId}`,
-          `user_${preferredId}@ngoma.local`,
-          'ngoma-default-pass',
-          String(Date.now()),
-        )
-        const parsed = JSON.parse(res) as { id?: number | string; user?: { id?: number | string } }
-        const createdId = Number(parsed?.id ?? parsed?.user?.id ?? 0)
-        if (createdId > 0) return createdId
-      } catch {
-        // Ignore si l'enregistrement automatique n'est pas nécessaire ou échoue
-      }
-    }
-
-    return preferredId > 0 ? preferredId : 1
+  private resolveAuthorId(): number | null {
+    return getCurrentUserId()
   }
 
   // Tâche 2.2 : Liste & Aperçu
@@ -114,6 +78,8 @@ export class TModelerMessagingBridge implements MessagingBridge {
 
     const c = this.core()
     if (!c || typeof c.ngomaCreateConversation !== 'function') return 0
+    const authorId = this.resolveAuthorId()
+    if (authorId == null) return 0
 
     try {
       const id = Number(c.ngomaCreateConversation(cleanTitle) ?? 0)
@@ -121,7 +87,6 @@ export class TModelerMessagingBridge implements MessagingBridge {
 
       if (typeof c.ngomaAddConversationMember === 'function') {
         const now = String(Date.now())
-        const authorId = this.resolveAuthorId(c as Record<string, unknown>)
         c.ngomaAddConversationMember(id, authorId, 'admin', now)
 
         if (typeof c.ngomaGetAllUsers === 'function') {
@@ -256,7 +221,8 @@ export class TModelerMessagingBridge implements MessagingBridge {
     const c = this.core()
     if (!c || typeof c.ngomaSendMessage !== 'function') return
 
-    const authorId = this.resolveAuthorId(c as Record<string, unknown>)
+    const authorId = this.resolveAuthorId()
+    if (authorId == null) return
     const time = String(Date.now())
     const replyToId = opts?.replyToId ?? 0
 
@@ -321,7 +287,8 @@ export class TModelerMessagingBridge implements MessagingBridge {
     if (!c || typeof c.ngomaToggleMessageReaction !== 'function') return
 
     try {
-      const authorId = this.resolveAuthorId(c as Record<string, unknown>)
+      const authorId = this.resolveAuthorId()
+      if (authorId == null) return
       const ok = c.ngomaToggleMessageReaction(Number(messageId), Number(authorId), value)
       if (ok) this.emit()
     } catch {

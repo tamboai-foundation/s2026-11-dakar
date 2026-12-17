@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { ME, type Conversation, type Message, type MessagingBridge } from '../lib/bridge'
+import { type Conversation, type Message, type MessagingBridge } from '../lib/bridge'
+import { getCurrentUserId } from '../lib/session'
 import { Avatar, hour, useBridge } from './Home'
 
 const EMOJIS = ['👍', '❤️', '😂', '😮']
@@ -54,7 +55,7 @@ export default function ConversationView({ conv, bridge }: { conv: Conversation;
 
       <div className="flex-1 overflow-y-auto px-4 py-3 flex flex-col gap-1.5">
         {messages.map((m) => {
-          const mine = m.authorId === ME
+          const mine = m.authorId === getCurrentUserId()
           const quoted = m.replyToId ? messages.find((x) => x.id === m.replyToId) : undefined
           return (
             <div key={m.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>

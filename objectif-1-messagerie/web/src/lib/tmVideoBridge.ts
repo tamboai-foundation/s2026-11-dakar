@@ -115,13 +115,7 @@ export class VideoBridgeTModeler implements VideoBridge {
   private readonly listeners = new Set<() => void>()
   private readonly currentUserId: () => number
 
-  /**
-   * `currentUserId` fournit l'identifiant de l'utilisateur connecté.
-   * Valeur par défaut temporaire : 1, l'identifiant attribué par `AccountBridgeMock`.
-   * Au branchement du pont de compte TModeler, passer `() => compte.userId` évite
-   * tout import circulaire avec `bridge.ts`.
-   */
-  constructor(currentUserId: () => number = () => 1) {
+  constructor(currentUserId: () => number = () => 0) {
     this.currentUserId = currentUserId
   }
 
