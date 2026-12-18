@@ -155,10 +155,16 @@ export class VideoBridgeTModeler implements VideoBridge {
       mediaType,
       String(Date.now()),
     )
-    const created = id > 0 ? this.posts().find((post) => post.id === id) : undefined
+    if (id <= 0) {
+      if (mediaUrl) URL.revokeObjectURL(mediaUrl)
+      throw new Error(
+        `Publication refusée par TModeler : aucun utilisateur avec l'id ${this.currentUserId()} dans la base.`,
+      )
+    }
+    const created = this.posts().find((post) => post.id === id)
     if (!created) {
       if (mediaUrl) URL.revokeObjectURL(mediaUrl)
-      throw new Error("La publication n'a pas pu être créée dans TModeler.")
+      throw new Error(`Publication ${id} créée mais introuvable via ngomaGetAllPosts.`)
     }
     this.notify()
     return created
