@@ -10,15 +10,22 @@ type Phase = 'splash' | 'auth' | 'home'
 export default function App() {
   const [phase, setPhase] = useState<Phase>('splash')
   const [user, setUser] = useState<User | null>(null)
+  const [startupError, setStartupError] = useState('')
 
   useEffect(() => {
     let alive = true
     ;(async () => {
-      await startTModeler()
-      const u = await accountBridge.restoreSession()
-      if (!alive) return
-      setUser(u)
-      setPhase(u ? 'home' : 'auth')
+      try {
+        await startTModeler()
+        const u = await accountBridge.restoreSession()
+        if (!alive) return
+        setUser(u)
+        setPhase(u ? 'home' : 'auth')
+      } catch (error) {
+        if (!alive) return
+        setStartupError(error instanceof Error ? error.message : "Impossible de restaurer la session")
+        setPhase('auth')
+      }
     })()
     return () => {
       alive = false
@@ -29,8 +36,10 @@ export default function App() {
   if (phase === 'auth' || !user) {
     return (
       <Auth
+        initialError={startupError}
         onDone={(u) => {
           setUser(u)
+          setStartupError('')
           setPhase('home')
         }}
       />
@@ -40,9 +49,15 @@ export default function App() {
     <Shell
       user={user}
       onLogout={async () => {
-        await accountBridge.logout()
-        setUser(null)
-        setPhase('auth')
+        try {
+          await accountBridge.logout()
+          setStartupError('')
+        } catch (error) {
+          setStartupError(error instanceof Error ? error.message : "La déconnexion n'a pas pu nettoyer la session enregistrée")
+        } finally {
+          setUser(null)
+          setPhase('auth')
+        }
       }}
     />
   )
