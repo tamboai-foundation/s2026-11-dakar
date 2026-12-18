@@ -8,6 +8,7 @@ type NGomaCore = {
   ngomaCreateNote(title: string, content: string): number
   ngomaNoteCount(): number
   ngomaRegisterUser(name: string, identifier: string, password: string, joinedAt: string): string
+  ngomaGetAllUsers(): string
 }
 
 let core: NGomaCore | null = null

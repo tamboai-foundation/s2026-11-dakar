@@ -8,7 +8,37 @@ async restoreSession(): Promise<User | null> {
     return null;
 }
  async login(identifier: string, password: string): Promise<User> {
-    throw new Error("Connexion non encore implémenté");
+    const core = getCore();
+    if (!core) {
+        throw new Error("TModeler n'est pas initialisé");
+    }
+    const result = core.ngomaGetAllUsers();
+    if (!result) {
+        throw new Error("Impossible de récupérer les utilisateurs");
+    }
+
+    const users = JSON.parse(result) as Array<{
+        id: number | string;
+        name: string;
+        identifier: string;
+        bio?: string;
+        joinedAt?: number | string;
+    }>;
+
+    if (!Array.isArray(users)) {
+        throw new Error("Liste des utilisateurs invalide");
+    }
+    const user = users.find(u => u.identifier === identifier);
+    if (!user) {
+        throw new Error("Identifiant incorrect ou utilisateur introuvable");
+    }
+
+    return {
+        id: Number(user.id),
+        name: user.name,
+        bio: user.bio ?? "",
+        joinedAt: Number(user.joinedAt) || 0
+    };
  }
  async register(name: string, identifier: string, password: string): Promise<User> {
     const core = getCore();
