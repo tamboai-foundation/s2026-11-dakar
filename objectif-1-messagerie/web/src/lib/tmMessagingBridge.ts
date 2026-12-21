@@ -145,8 +145,11 @@ export class TModelerMessagingBridge implements MessagingBridge {
     }
   }
 
+
   // Tâche 2.4 : Lu / Non-lu
-  markRead(_conversationId: number): void {}
+  markRead(conversationId: number): void {
+    this.updateFlags(conversationId, { unread: 0 })
+  }
 
   // Tâche 2.5 : Options de discussion
   /**
@@ -155,7 +158,7 @@ export class TModelerMessagingBridge implements MessagingBridge {
    */
   private updateFlags(
     conversationId: number,
-    patch: Partial<Pick<Conversation, 'pinned' | 'muted' | 'archived'>>,
+    patch: Partial<Pick<Conversation, 'unread' | 'pinned' | 'muted' | 'archived'>>,
   ): void {
     const c = this.core()
     if (!c || typeof c.ngomaUpdateConversationFlags !== 'function') return
@@ -164,7 +167,12 @@ export class TModelerMessagingBridge implements MessagingBridge {
     if (!current) return
 
     const next = { ...current, ...patch }
-    if (next.pinned === current.pinned && next.muted === current.muted && next.archived === current.archived) return
+    if (
+      next.unread === current.unread &&
+      next.pinned === current.pinned &&
+      next.muted === current.muted &&
+      next.archived === current.archived
+    ) return
 
     try {
       const ok = c.ngomaUpdateConversationFlags(
