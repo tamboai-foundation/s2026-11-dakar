@@ -35,7 +35,6 @@ dependencies {
 }
 
 repositories {
-    gradlePluginPortal()
     google()
     mavenCentral()
 }

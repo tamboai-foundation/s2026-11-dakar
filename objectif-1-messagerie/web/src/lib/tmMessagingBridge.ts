@@ -107,20 +107,98 @@ export class TModelerMessagingBridge implements MessagingBridge {
       .pop()
   }
 
-  // Tâche 2.3 : Créer une discussion
-  createConversation(_title: string): number {
-    return 0
+   // Tâche 2.3 : Créer une discussion
+  createConversation(title: string): number {
+    const cleanTitle = title.trim()
+    if (!cleanTitle) return 0
+
+    const c = this.core()
+    if (!c || typeof c.ngomaCreateConversation !== 'function') return 0
+
+    try {
+      const id = Number(c.ngomaCreateConversation(cleanTitle) ?? 0)
+      if (id <= 0) return 0
+
+      if (typeof c.ngomaAddConversationMember === 'function') {
+        const now = String(Date.now())
+        const authorId = this.resolveAuthorId(c as Record<string, unknown>)
+        c.ngomaAddConversationMember(id, authorId, 'admin', now)
+
+        if (typeof c.ngomaGetAllUsers === 'function') {
+          const users = this.parseJsonArray<{ id?: number | string; name?: string }>(
+            c.ngomaGetAllUsers(),
+          )
+          const target = users.find(
+            (u) => (u.name ?? '').trim().toLowerCase() === cleanTitle.toLowerCase(),
+          )
+          const targetId = Number(target?.id ?? 0)
+          if (targetId > 0 && targetId !== authorId) {
+            c.ngomaAddConversationMember(id, targetId, 'member', now)
+          }
+        }
+      }
+
+      this.emit()
+      return id
+    } catch {
+      return 0
+    }
   }
 
+
   // Tâche 2.4 : Lu / Non-lu
-  markRead(_conversationId: number): void {}
+  markRead(conversationId: number): void {
+    this.updateFlags(conversationId, { unread: 0 })
+  }
 
   // Tâche 2.5 : Options de discussion
-  setPinned(_conversationId: number, _value: boolean): void {}
+  /**
+   * ngomaUpdateConversationFlags réécrit les 4 drapeaux à la fois :
+   * on relit l'état actuel de la discussion et on ne change que le drapeau demandé.
+   */
+  private updateFlags(
+    conversationId: number,
+    patch: Partial<Pick<Conversation, 'unread' | 'pinned' | 'muted' | 'archived'>>,
+  ): void {
+    const c = this.core()
+    if (!c || typeof c.ngomaUpdateConversationFlags !== 'function') return
 
-  setMuted(_conversationId: number, _value: boolean): void {}
+    const current = this.conversations().find((conv) => conv.id === conversationId)
+    if (!current) return
 
-  setArchived(_conversationId: number, _value: boolean): void {}
+    const next = { ...current, ...patch }
+    if (
+      next.unread === current.unread &&
+      next.pinned === current.pinned &&
+      next.muted === current.muted &&
+      next.archived === current.archived
+    ) return
+
+    try {
+      const ok = c.ngomaUpdateConversationFlags(
+        Number(conversationId),
+        Number(next.unread),
+        next.pinned ? 1 : 0,
+        next.muted ? 1 : 0,
+        next.archived ? 1 : 0,
+      )
+      if (ok) this.emit()
+    } catch {
+      // Évite de faire planter l'UI si le core n'est pas encore initialisé
+    }
+  }
+
+  setPinned(conversationId: number, value: boolean): void {
+    this.updateFlags(conversationId, { pinned: value })
+  }
+
+  setMuted(conversationId: number, value: boolean): void {
+    this.updateFlags(conversationId, { muted: value })
+  }
+
+  setArchived(conversationId: number, value: boolean): void {
+    this.updateFlags(conversationId, { archived: value })
+  }
 
   // Tâche 2.6 : Lire les messages
   messages(conversationId: number): Message[] {
@@ -183,25 +261,71 @@ export class TModelerMessagingBridge implements MessagingBridge {
     const replyToId = opts?.replyToId ?? 0
 
     try {
-      c.ngomaSendMessage(
-        Number(conversationId),
-        Number(authorId),
-        trimmed,
-        time,
-        Number(replyToId),
-        attachment,
+      const id = Number(
+        c.ngomaSendMessage(
+          Number(conversationId),
+          Number(authorId),
+          trimmed,
+          time,
+          Number(replyToId),
+          attachment,
+        ),
       )
-      this.emit()
+      // ngomaSendMessage renvoie 0 si rien n'a été enregistré (discussion ou auteur introuvable)
+      if (id > 0) this.emit()
     } catch {
       // Évite de faire planter l'UI si le core n'est pas encore initialisé
     }
   }
 
   // Tâche 2.8 : Modifier & Supprimer
-  edit(_messageId: number, _text: string): void {}
+  edit(messageId: number, text: string): void {
+    const trimmed = text.trim()
+    if (!messageId || !trimmed) return
 
-  remove(_messageId: number): void {}
+    const c = this.core()
+    if (!c || typeof c.ngomaEditMessage !== 'function') return
+
+    try {
+      const ok = Boolean(c.ngomaEditMessage(Number(messageId), trimmed))
+      if (ok) this.emit()
+    } catch {
+      // Évite de faire planter l'UI si le core n'est pas encore initialisé
+    }
+  }
+
+  remove(messageId: number): void {
+    if (!messageId) return
+
+    const c = this.core()
+    if (!c || typeof c.ngomaDeleteMessage !== 'function') return
+
+    try {
+      const ok = Boolean(c.ngomaDeleteMessage(Number(messageId)))
+      if (ok) this.emit()
+    } catch {
+      // Évite de faire planter l'UI si le core n'est pas encore initialisé
+    }
+  }
 
   // Tâche 2.9 : Réactions
-  react(_messageId: number, _emoji: string): void {}
+  /**
+   * Ajoute la réaction de l'utilisateur courant, ou la retire si elle existe déjà (bascule).
+   * Le core expose ngomaToggleMessageReaction (remplace l'ancien ngomaUpdateMessageReactions depuis F1-15).
+   */
+  react(messageId: number, emoji: string): void {
+    const value = emoji.trim()
+    if (!messageId || !value) return
+
+    const c = this.core()
+    if (!c || typeof c.ngomaToggleMessageReaction !== 'function') return
+
+    try {
+      const authorId = this.resolveAuthorId(c as Record<string, unknown>)
+      const ok = c.ngomaToggleMessageReaction(Number(messageId), Number(authorId), value)
+      if (ok) this.emit()
+    } catch {
+      // Évite de faire planter l'UI si le core n'est pas encore initialisé
+    }
+  }
 }
