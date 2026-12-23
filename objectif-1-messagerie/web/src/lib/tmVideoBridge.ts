@@ -165,11 +165,44 @@ export class VideoBridgeTModeler implements VideoBridge {
   }
 
   editPost(postId: number, caption: string): void {
-    if (api().ngomaEditPost(postId, caption.trim())) this.notify()
+    const trimmed = caption.trim();
+    const existing = this.posts().find((p) => p.id === postId);
+    if (!existing) {
+      throw new Error(`Publication introuvable (id ${postId}) : elle n'existe pas ou elle est deja supprimee.`);
+    }
+    if (existing.authorId !== this.currentUserId()) {
+      throw new Error("Seul l'auteur peut modifier cette publication.");
+    }
+    if (!trimmed && !existing.mediaUrl) {
+      throw new Error('La description ne peut pas etre vide pour une publication sans media.');
+    }
+    if (trimmed === existing.caption) {
+      return;
+    }
+    if (api().ngomaEditPost(postId, trimmed)) {
+      this.notify();
+    } else {
+      throw new Error('Impossible de modifier la publication dans TModeler.');
+    }
   }
 
   removePost(postId: number): void {
-    if (api().ngomaDeletePost(postId)) this.notify()
+    const existing = this.posts().find((p) => p.id === postId);
+    if (!existing) {
+      throw new Error(`Publication introuvable (id ${postId}) : elle n'existe pas ou elle est deja supprimee.`);
+    }
+    if (existing.authorId !== this.currentUserId()) {
+      throw new Error("Seul l'auteur peut supprimer cette publication.");
+    }
+    if (!api().ngomaDeletePost(postId)) {
+      throw new Error('Impossible de supprimer la publication dans TModeler.');
+    }
+    for (const comment of this.comments(postId)) {
+      if (!comment.deleted) {
+        api().ngomaDeleteComment(comment.id);
+      }
+    }
+    this.notify();
   }
 
   toggleLike(postId: number): void {
